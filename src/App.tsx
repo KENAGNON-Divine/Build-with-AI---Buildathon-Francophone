@@ -116,6 +116,13 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isBusinessModalOpen, setIsBusinessModalOpen] = useState(false);
+  const [businessData, setBusinessData] = useState({
+    name: '',
+    category: '',
+    location: '',
+    description: ''
+  });
   const [newTransaction, setNewTransaction] = useState<Partial<Transaction>>({
     type: 'entree',
     category: 'vente',
@@ -149,6 +156,12 @@ export default function App() {
         } else {
           const profileData = snap.data() as UserProfile;
           setProfile(profileData);
+          setBusinessData({
+            name: profileData.businessName || '',
+            category: profileData.businessCategory || '',
+            location: profileData.businessLocation || '',
+            description: profileData.businessDescription || ''
+          });
           if (profileData.hasCompletedOnboarding === false) {
             setShowOnboarding(true);
           }
@@ -196,6 +209,27 @@ export default function App() {
     await setDoc(profileDoc, { hasCompletedOnboarding: true }, { merge: true }).catch(e => handleFirestoreError(e, 'update', `users/${user.uid}`));
     setProfile(p => p ? { ...p, hasCompletedOnboarding: true } : null);
     setShowOnboarding(false);
+  };
+
+  const handleUpdateBusiness = async () => {
+    if (!user) return;
+    setIsLoading(true);
+    try {
+      const profileDoc = doc(db, 'users', user.uid);
+      const updates = {
+        businessName: businessData.name,
+        businessCategory: businessData.category,
+        businessLocation: businessData.location,
+        businessDescription: businessData.description
+      };
+      await setDoc(profileDoc, updates, { merge: true });
+      setProfile(p => p ? { ...p, ...updates } : null);
+      setIsBusinessModalOpen(false);
+    } catch (e) {
+      handleFirestoreError(e, 'update', `users/${user.uid}`);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const balance = useMemo(() => {
@@ -454,6 +488,91 @@ export default function App() {
               </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Business Info Modal */}
+      <AnimatePresence>
+        {isBusinessModalOpen && (
+          <>
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsBusinessModalOpen(false)}
+              className="absolute inset-0 bg-stone-900/60 backdrop-blur-sm z-[115]"
+            />
+            <motion.div 
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+              className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[40px] p-8 pb-12 z-[120] shadow-2xl max-h-[90vh] overflow-y-auto"
+            >
+              <div className="w-12 h-1.5 bg-stone-100 rounded-full mx-auto mb-8" />
+              
+              <h3 className="font-serif font-bold text-2xl text-stone-800 mb-8">Votre Activité</h3>
+
+              <div className="space-y-6">
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase font-bold text-stone-400 ml-1">Nom du Commerce</label>
+                  <input 
+                    type="text" 
+                    value={businessData.name}
+                    onChange={(e) => setBusinessData(p => ({...p, name: e.target.value}))}
+                    placeholder="Ex: Boutique de Mode"
+                    className="w-full p-4 bg-stone-50 border border-stone-100 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase font-bold text-stone-400 ml-1">Catégorie</label>
+                  <select 
+                    value={businessData.category}
+                    onChange={(e) => setBusinessData(p => ({...p, category: e.target.value}))}
+                    className="w-full p-4 bg-stone-50 border border-stone-100 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                  >
+                    <option value="">Sélectionner une catégorie</option>
+                    <option value="Commerce">Commerce</option>
+                    <option value="Artisanat">Artisanat</option>
+                    <option value="Services">Services</option>
+                    <option value="Agriculture">Agriculture</option>
+                    <option value="Autre">Autre</option>
+                  </select>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase font-bold text-stone-400 ml-1">Localisation</label>
+                  <input 
+                    type="text" 
+                    value={businessData.location}
+                    onChange={(e) => setBusinessData(p => ({...p, location: e.target.value}))}
+                    placeholder="Ex: Marché Dantokpa, Cotonou"
+                    className="w-full p-4 bg-stone-50 border border-stone-100 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase font-bold text-stone-400 ml-1">Description</label>
+                  <textarea 
+                    rows={3}
+                    value={businessData.description}
+                    onChange={(e) => setBusinessData(p => ({...p, description: e.target.value}))}
+                    placeholder="Décrivez brièvement votre activité..."
+                    className="w-full p-4 bg-stone-50 border border-stone-100 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all resize-none"
+                  />
+                </div>
+
+                <button 
+                  onClick={handleUpdateBusiness}
+                  disabled={isLoading || !businessData.name}
+                  className="w-full py-5 trust-gradient text-white rounded-3xl font-bold shadow-xl active:scale-95 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+                >
+                  {isLoading ? <RefreshCcw size={20} className="animate-spin" /> : "Enregistrer l'Activité"}
+                </button>
+              </div>
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
 
@@ -724,8 +843,8 @@ export default function App() {
               <div className="grid grid-cols-2 gap-4">
                  <div className="bg-white p-4 rounded-2xl border border-stone-100 text-center">
                     <Building2 size={20} className="mx-auto mb-2 text-stone-400" />
-                    <p className="text-[10px] uppercase font-bold text-stone-400 mb-1">Commerce</p>
-                    <p className="font-bold text-sm">{profile?.businessName || 'Non défini'}</p>
+                    <p className="text-[10px] uppercase font-bold text-stone-400 mb-1">Activité</p>
+                    <p className="font-bold text-sm truncate">{profile?.businessName || 'Non défini'}</p>
                  </div>
                  <div className="bg-white p-4 rounded-2xl border border-stone-100 text-center">
                     <Sparkles size={20} className="mx-auto mb-2 text-stone-400" />
@@ -734,8 +853,38 @@ export default function App() {
                  </div>
               </div>
 
+               {profile?.businessName && (
+                 <div className="bg-white p-6 rounded-3xl border border-stone-100 space-y-4 shadow-sm">
+                   <div className="flex justify-between items-start">
+                     <h4 className="font-bold text-stone-900">Détails de l'Activité</h4>
+                     <span className="px-2 py-0.5 bg-blue-50 text-blue-600 text-[10px] font-bold rounded-full uppercase">
+                       {profile?.businessCategory || 'Commerce'}
+                     </span>
+                   </div>
+                   <div className="space-y-3">
+                     <div className="flex items-center gap-3 text-stone-500">
+                       <Target size={16} />
+                       <p className="text-xs">{profile?.businessLocation || 'Lieu non défini'}</p>
+                     </div>
+                     <p className="text-xs text-stone-500 leading-relaxed italic">
+                       "{profile?.businessDescription || 'Aucune description fournie.'}"
+                     </p>
+                   </div>
+                 </div>
+               )}
+
               <div className="bg-white rounded-3xl border border-stone-100 overflow-hidden shadow-sm">
-                 <button className="w-full p-5 flex items-center justify-between border-bottom border-stone-50 hover:bg-stone-50 transition-colors">
+                 <button 
+                  onClick={() => setIsBusinessModalOpen(true)}
+                  className="w-full p-5 flex items-center justify-between border-b border-stone-50 hover:bg-stone-50 transition-colors"
+                >
+                  <div className="flex items-center gap-4">
+                     <Building2 size={18} className="text-stone-400" />
+                     <span className="font-bold text-sm">Modifier mon activité</span>
+                  </div>
+                  <ChevronRight size={18} className="text-stone-300" />
+                </button>
+                <button className="w-full p-5 flex items-center justify-between border-b border-stone-50 hover:bg-stone-50 transition-colors">
                     <div className="flex items-center gap-4">
                        <User size={18} className="text-stone-400" />
                        <span className="font-bold text-sm">Paramètres du compte</span>

@@ -19,6 +19,9 @@ export interface UserProfile {
   email: string;
   photoURL: string;
   businessName?: string;
+  businessCategory?: string;
+  businessLocation?: string;
+  businessDescription?: string;
   trustScore: number;
   trustLevel: 'bas' | 'moyen' | 'bon' | 'excellent';
   createdAt: string;
