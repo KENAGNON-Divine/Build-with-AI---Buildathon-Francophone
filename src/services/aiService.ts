@@ -65,6 +65,54 @@ export async function getSavingsAdvice(transactions: Transaction[]): Promise<str
     });
     return response.text || "Épargnez une petite portion de vos ventes quotidiennes pour construire votre avenir.";
   } catch (error) {
-    return "Erreur lors de la génération des conseils.";
+    console.error("Savings Advice Error:", error);
+    return "Épargnez une petite portion de vos ventes quotidiennes pour construire votre avenir.";
+  }
+}
+
+export async function processVoiceTransaction(transcription: string): Promise<Partial<Transaction>> {
+  const prompt = `Extraire les détails financiers de cette phrase : "${transcription}".
+    Format attendu JSON: { "amount": nombre, "type": "entree" | "sortie", "description": string, "category": string }. 
+    Les catégories possibles sont : vente, achat, transport, loyer, autre.`;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+      }
+    });
+
+    return JSON.parse(response.text || "{}");
+  } catch (error) {
+    console.error("Voice Processing Error:", error);
+    return {};
+  }
+}
+
+export async function processImageTransaction(base64Image: string): Promise<Partial<Transaction>> {
+  const prompt = `Analyse cette image d'un reçu, d'un produit ou d'un carnet de notes financières.
+    Extrais : le montant total, le type (entree/sortie), une description courte et une catégorie (vente, achat, transport, loyer, autre).
+    Réponds exclusivement au format JSON: { "amount": nombre, "type": string, "description": string, "category": string }.`;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: {
+        parts: [
+          { text: prompt },
+          { inlineData: { data: base64Image.split(',')[1] || base64Image, mimeType: "image/jpeg" } }
+        ]
+      },
+      config: {
+        responseMimeType: "application/json",
+      }
+    });
+
+    return JSON.parse(response.text || "{}");
+  } catch (error) {
+    console.error("Image Processing Error:", error);
+    return {};
   }
 }

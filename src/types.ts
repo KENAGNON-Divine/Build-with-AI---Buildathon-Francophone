@@ -3,6 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+export interface Tontine {
+  id: string;
+  name: string;
+  contributionAmount: number;
+  frequency: 'hebdomadaire' | 'mensuelle';
+  membersCount: number;
+  status: 'active' | 'terminee';
+  nextPaymentDate: string;
+}
+
 export interface UserProfile {
   uid: string;
   displayName: string;

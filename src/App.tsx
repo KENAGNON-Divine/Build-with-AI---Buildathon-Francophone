@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useMemo, ReactNode } from 'react';
+import { useState, useEffect, useMemo, ReactNode, ChangeEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Wallet, 
@@ -20,7 +20,14 @@ import {
   LogOut,
   ShieldCheck,
   Building2,
-  RefreshCcw
+  RefreshCcw,
+  Mic,
+  Camera,
+  QrCode,
+  Users,
+  Share2,
+  Calendar,
+  CreditCard
 } from 'lucide-react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { 
@@ -35,15 +42,72 @@ import {
   orderBy,
   serverTimestamp
 } from 'firebase/firestore';
-import { Transaction, TrustScore, SavingsGoal, UserProfile } from './types';
-import { analyzeTrustScore, getSavingsAdvice } from './services/aiService';
+import { Transaction, TrustScore, SavingsGoal, UserProfile, Tontine } from './types';
+import { 
+  analyzeTrustScore, 
+  getSavingsAdvice, 
+  processVoiceTransaction, 
+  processImageTransaction 
+} from './services/aiService';
 import { auth, loginWithGoogle, logout, db, handleFirestoreError } from './lib/firebase';
 import Onboarding from './components/Onboarding';
 
 export default function App() {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<'home' | 'history' | 'insights' | 'profile'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'history' | 'insights' | 'profile' | 'tontine'>('home');
+  const [isTrustCardOpen, setIsTrustCardOpen] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isProcessingAI, setIsProcessingAI] = useState(false);
+
+  // --- AI Multimodal Handlers ---
+  const handleVoiceEntry = () => {
+    if (!('webkitSpeechRecognition' in window)) {
+      alert("La reconnaissance vocale n'est pas supportée sur ce navigateur.");
+      return;
+    }
+    const recognition = new (window as any).webkitSpeechRecognition();
+    recognition.lang = 'fr-FR';
+    recognition.onstart = () => setIsRecording(true);
+    recognition.onend = () => setIsRecording(false);
+    recognition.onresult = async (event: any) => {
+      const text = event.results[0][0].transcript;
+      setIsProcessingAI(true);
+      const details = await processVoiceTransaction(text);
+      if (details.amount) {
+        setNewTransaction(prev => ({
+          ...prev,
+          amount: details.amount,
+          description: details.description || text,
+          type: details.type || 'entree',
+          category: details.category as any || 'vente'
+        }));
+      }
+      setIsProcessingAI(false);
+    };
+    recognition.start();
+  };
+
+  const handleImageEntry = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setIsProcessingAI(true);
+      const details = await processImageTransaction(reader.result as string);
+      if (details.amount) {
+        setNewTransaction(prev => ({
+          ...prev,
+          amount: details.amount,
+          description: details.description || "Scan Image",
+          type: details.type || 'entree',
+          category: details.category as any || 'achat'
+        }));
+      }
+      setIsProcessingAI(false);
+    };
+    reader.readAsDataURL(file);
+  };
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [trustScore, setTrustScore] = useState<TrustScore | null>(null);
   const [savingsAdvice, setSavingsAdvice] = useState<string>('');
@@ -222,7 +286,30 @@ export default function App() {
               className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[40px] p-8 pb-12 z-[70] shadow-2xl"
             >
               <div className="w-12 h-1.5 bg-stone-100 rounded-full mx-auto mb-8" />
-              <h3 className="font-serif font-bold text-2xl mb-6 text-center text-stone-800">Ajouter une opération</h3>
+              
+              <div className="flex justify-between items-center mb-6">
+                <h3 className="font-serif font-bold text-2xl text-stone-800">Ajouter une opération</h3>
+                <div className="flex gap-2">
+                  <button 
+                    onClick={handleVoiceEntry}
+                    className={`p-3 rounded-2xl transition-all ${isRecording ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-stone-50 text-stone-600 border border-stone-100'}`}
+                    title="Saisie Vocale"
+                  >
+                    <Mic size={20} />
+                  </button>
+                  <label className="p-3 bg-stone-50 text-stone-600 rounded-2xl border border-stone-100 cursor-pointer hover:bg-stone-100 transition-all">
+                    <Camera size={20} />
+                    <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleImageEntry} />
+                  </label>
+                </div>
+              </div>
+
+              {isProcessingAI && (
+                <div className="flex items-center gap-3 p-4 bg-indigo-50 text-indigo-700 rounded-2xl mb-6 text-sm">
+                  <RefreshCcw size={16} className="animate-spin" />
+                  L'IA analyse votre saisie...
+                </div>
+              )}
               
               <div className="space-y-6">
                 <div className="flex p-1 bg-stone-50 rounded-2xl">
@@ -308,6 +395,67 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* Trust Card Modal */}
+      <AnimatePresence>
+        {isTrustCardOpen && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-[110] bg-stone-900/90 backdrop-blur-md flex items-center justify-center p-8"
+          >
+            <motion.div 
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, y: 20 }}
+              className="w-full bg-white rounded-[40px] overflow-hidden shadow-2xl flex flex-col relative"
+            >
+              <button 
+                onClick={() => setIsTrustCardOpen(false)}
+                className="absolute top-6 right-6 w-10 h-10 bg-stone-100 rounded-full flex items-center justify-center text-stone-500 z-10"
+              >
+                <PlusCircle className="rotate-45" size={24} />
+              </button>
+
+              <div className="trust-gradient p-12 text-white text-center">
+                <div className="w-20 h-20 bg-white/20 backdrop-blur-xl rounded-2xl mx-auto mb-6 flex items-center justify-center">
+                  <Trophy size={48} />
+                </div>
+                <h4 className="font-serif font-bold text-2xl mb-2">Certificat de Confiance</h4>
+                <p className="opacity-80 text-sm">Vérifié par Au-delà du Portefeuille</p>
+              </div>
+
+              <div className="p-8 text-center bg-white flex-1">
+                <div className="mb-6">
+                  <span className="text-stone-400 text-[10px] uppercase tracking-widest font-bold">Identité Entrepreneur</span>
+                  <p className="font-serif font-bold text-xl text-stone-900 mt-1">{profile?.displayName}</p>
+                </div>
+
+                <div className="flex justify-center gap-12 mb-8">
+                  <div>
+                    <span className="text-stone-400 text-[10px] uppercase block mb-1">Score</span>
+                    <p className="text-3xl font-bold text-indigo-600">{profile?.trustScore || 450}</p>
+                  </div>
+                  <div>
+                    <span className="text-stone-400 text-[10px] uppercase block mb-1">Niveau</span>
+                    <p className="text-3xl font-bold text-emerald-600 uppercase italic">{profile?.trustLevel}</p>
+                  </div>
+                </div>
+
+                <div className="bg-stone-50 p-6 rounded-3xl inline-block border border-stone-100 mb-8">
+                  <QrCode size={100} className="text-stone-900" />
+                </div>
+                
+                <button className="w-full py-4 bg-stone-900 text-white rounded-2xl font-bold flex items-center justify-center gap-3 shadow-xl hover:shadow-2xl transition-all">
+                  <Share2 size={20} />
+                  Partager le Certificat
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content Area */}
       <main className="flex-1 overflow-y-auto px-6 pb-24 relative">
@@ -396,9 +544,15 @@ export default function App() {
                         <div className="inline-block px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold uppercase mb-2">
                           Niveau: {trustScore?.level || 'bas'}
                         </div>
-                        <p className="text-xs text-stone-500 leading-relaxed">
+                        <p className="text-xs text-stone-500 leading-relaxed mb-4">
                           {trustScore?.insights[0] || "Continuez vos activités pour augmenter votre score."}
                         </p>
+                        <button 
+                          onClick={() => setIsTrustCardOpen(true)}
+                          className="w-full py-2 bg-stone-900 text-white rounded-xl text-[10px] font-bold flex items-center justify-center gap-2"
+                        >
+                          Ma Carte de Confiance <Share2 size={12} />
+                        </button>
                       </div>
                     </div>
                   )}
@@ -491,6 +645,63 @@ export default function App() {
             </motion.div>
           )}
 
+          {activeTab === 'tontine' && (
+            <motion.div
+              key="tontine"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="space-y-6"
+            >
+              <div className="flex justify-between items-center mb-2">
+                 <h2 className="font-serif font-bold text-2xl">Tontines Numériques</h2>
+                 <button className="w-10 h-10 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center">
+                    <PlusCircle size={24} />
+                 </button>
+              </div>
+
+              <div className="bg-indigo-900 p-8 rounded-[40px] text-white shadow-xl relative overflow-hidden">
+                <div className="absolute -right-12 -top-12 w-48 h-48 bg-white/10 rounded-full blur-3xl" />
+                <Users className="mb-6 opacity-60" size={32} />
+                <h3 className="text-xl font-bold mb-2">Gérez vos cercles d'épargne</h3>
+                <p className="text-sm text-indigo-100 mb-6 opacity-80">La force du groupe au service de votre croissance individuelle.</p>
+                <div className="flex gap-4">
+                  <div className="flex-1 bg-white/20 p-4 rounded-3xl">
+                    <p className="text-[10px] uppercase font-bold opacity-60 mb-1">Total Cotisé</p>
+                    <p className="text-xl font-bold">45.000 <span className="text-xs">FCFA</span></p>
+                  </div>
+                  <div className="flex-1 bg-white/20 p-4 rounded-3xl">
+                    <p className="text-[10px] uppercase font-bold opacity-60 mb-1">Cercles</p>
+                    <p className="text-xl font-bold">2 Actifs</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <h4 className="font-serif font-bold text-lg">Vos Groupes Actifs</h4>
+                
+                {[
+                  { name: 'Marché Dantokpa A', amount: 5000, freq: 'Hebdo', next: '25 Avr', members: 12 },
+                  { name: 'Cercle Familial', amount: 20000, freq: 'Mensuel', next: '01 Mai', members: 5 }
+                ].map((t, i) => (
+                  <div key={i} className="bg-white p-5 rounded-3xl border border-stone-100 flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-stone-50 flex items-center justify-center text-stone-400">
+                      <Users size={20} />
+                    </div>
+                    <div className="flex-1">
+                      <h5 className="font-bold text-stone-900 text-sm">{t.name}</h5>
+                      <p className="text-[10px] text-stone-400 font-bold uppercase">{t.freq} • {t.members} membres</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-bold text-stone-900 text-sm">{t.amount.toLocaleString()} <span className="text-[10px]">CFA</span></p>
+                      <p className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full inline-block mt-1">{t.next}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          )}
+
           {activeTab === 'profile' && (
             <motion.div
               key="profile"
@@ -547,7 +758,7 @@ export default function App() {
       </main>
 
       {/* Floating Action Button */}
-      {activeTab !== 'profile' && (
+      {activeTab !== 'profile' && activeTab !== 'tontine' && (
         <motion.button
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.9 }}
@@ -573,10 +784,10 @@ export default function App() {
           label="Tx" 
         />
         <NavButton 
-          active={activeTab === 'insights'} 
-          onClick={() => setActiveTab('insights')} 
-          icon={<TrendingUp size={20} />} 
-          label="Points" 
+          active={activeTab === 'tontine'} 
+          onClick={() => setActiveTab('tontine')} 
+          icon={<Users size={20} />} 
+          label="Group" 
         />
         <NavButton 
           active={activeTab === 'profile'} 
