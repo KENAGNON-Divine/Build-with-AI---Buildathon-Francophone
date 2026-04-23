@@ -1,0 +1,59 @@
+{
+  "entities": {
+    "userProfile": {
+      "title": "Profil Utilisateur",
+      "description": "Données personnelles et professionnelles de l'utilisateur.",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string" },
+        "trustScore": { "type": "number" },
+        "trustLevel": { "type": "string", "enum": ["bas", "moyen", "bon", "excellent"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "photoURL": { "type": "string" },
+        "displayName": { "type": "string" }
+      },
+      "required": ["trustScore", "trustLevel", "createdAt"]
+    },
+    "transaction": {
+      "title": "Transaction",
+      "description": "Entrée ou sortie d'argent.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["entree", "sortie"] },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "date": { "type": "string", "format": "date" }
+      },
+      "required": ["userId", "amount", "type", "description", "category", "date"]
+    },
+    "savingsGoal": {
+      "title": "Objectif d'Épargne",
+      "description": "Plan financier pour un investissement futur.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "targetAmount": { "type": "number" },
+        "currentAmount": { "type": "number" },
+        "deadline": { "type": "string", "format": "date" }
+      },
+      "required": ["userId", "title", "targetAmount", "currentAmount", "deadline"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "userProfile",
+      "description": "Profils des commerçants."
+    },
+    "/transactions/{transactionId}": {
+      "schema": "transaction",
+      "description": "Historique des transactions de tous les utilisateurs."
+    },
+    "/savingsGoals/{goalId}": {
+      "schema": "savingsGoal",
+      "description": "Objectifs financiers personnels."
+    }
+  }
+}
