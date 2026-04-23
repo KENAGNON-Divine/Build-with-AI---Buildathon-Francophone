@@ -130,6 +130,15 @@ export default function App() {
     description: '',
   });
 
+  const [tontines, setTontines] = useState<Tontine[]>([]);
+  const [isTontineModalOpen, setIsTontineModalOpen] = useState(false);
+  const [newTontine, setNewTontine] = useState<Partial<Tontine>>({
+    name: '',
+    contributionAmount: 0,
+    frequency: 'hebdomadaire',
+    membersCount: 2,
+  });
+
   // Auth Listener
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (u) => {
@@ -185,6 +194,23 @@ export default function App() {
       const txs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction));
       setTransactions(txs);
     }, (e) => handleFirestoreError(e, 'list', 'transactions'));
+
+    return unsubscribe;
+  }, [user]);
+
+  // Tontines Listener
+  useEffect(() => {
+    if (!user) return;
+    const q = query(
+      collection(db, 'tontines'),
+      where('userId', '==', user.uid),
+      orderBy('name', 'asc')
+    );
+    
+    const unsubscribe = onSnapshot(q, (snap) => {
+      const items = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Tontine));
+      setTontines(items);
+    }, (e) => handleFirestoreError(e, 'list', 'tontines'));
 
     return unsubscribe;
   }, [user]);
@@ -253,6 +279,29 @@ export default function App() {
       setNewTransaction({ type: 'entree', category: 'vente', amount: 0, description: '' });
     } catch (e) {
       handleFirestoreError(e, 'create', 'transactions');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleCreateTontine = async () => {
+    if (!user || !newTontine.name || !newTontine.contributionAmount) return;
+    setIsLoading(true);
+    try {
+      const t = {
+        userId: user.uid,
+        name: newTontine.name,
+        contributionAmount: Number(newTontine.contributionAmount),
+        frequency: newTontine.frequency as any,
+        membersCount: Number(newTontine.membersCount),
+        status: 'active' as const,
+        nextPaymentDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // Mock: 1 week from now
+      };
+      await addDoc(collection(db, 'tontines'), t);
+      setIsTontineModalOpen(false);
+      setNewTontine({ name: '', contributionAmount: 0, frequency: 'hebdomadaire', membersCount: 2 });
+    } catch (e) {
+      handleFirestoreError(e, 'create', 'tontines');
     } finally {
       setIsLoading(false);
     }
@@ -576,6 +625,94 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* Create Tontine Modal */}
+      <AnimatePresence>
+        {isTontineModalOpen && (
+          <>
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsTontineModalOpen(false)}
+              className="absolute inset-0 bg-stone-900/60 backdrop-blur-sm z-[115]"
+            />
+            <motion.div 
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+              className="absolute bottom-0 left-0 right-0 bg-white rounded-t-[40px] p-8 pb-12 z-[120] shadow-2xl max-h-[90vh] overflow-y-auto"
+            >
+              <div className="w-12 h-1.5 bg-stone-100 rounded-full mx-auto mb-8" />
+              
+              <h3 className="font-serif font-bold text-2xl text-stone-800 mb-8">Créer un Cercle</h3>
+
+              <div className="space-y-6">
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase font-bold text-stone-400 ml-1">Nom du Cercle</label>
+                  <input 
+                    type="text" 
+                    value={newTontine.name}
+                    onChange={(e) => setNewTontine(p => ({...p, name: e.target.value}))}
+                    placeholder="Ex: Tontine des Femmes de Dantokpa"
+                    className="w-full p-4 bg-stone-50 border border-stone-100 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-[10px] uppercase font-bold text-stone-400 ml-1">Montant Cotisation</label>
+                    <input 
+                      type="number" 
+                      value={newTontine.contributionAmount || ''}
+                      onChange={(e) => setNewTontine(p => ({...p, contributionAmount: Number(e.target.value)}))}
+                      placeholder="FCFA"
+                      className="w-full p-4 bg-stone-50 border border-stone-100 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-[10px] uppercase font-bold text-stone-400 ml-1">Membres</label>
+                    <input 
+                      type="number" 
+                      value={newTontine.membersCount || ''}
+                      onChange={(e) => setNewTontine(p => ({...p, membersCount: Number(e.target.value)}))}
+                      placeholder="Nombre"
+                      className="w-full p-4 bg-stone-50 border border-stone-100 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase font-bold text-stone-400 ml-1">Fréquence</label>
+                  <div className="flex p-1 bg-stone-50 rounded-2xl">
+                    <button 
+                      onClick={() => setNewTontine(p => ({...p, frequency: 'hebdomadaire'}))}
+                      className={`flex-1 py-3 rounded-xl font-bold text-sm transition-all ${newTontine.frequency === 'hebdomadaire' ? 'bg-white shadow-sm text-indigo-600' : 'text-stone-400'}`}
+                    >
+                      Hebdo
+                    </button>
+                    <button 
+                      onClick={() => setNewTontine(p => ({...p, frequency: 'mensuelle'}))}
+                      className={`flex-1 py-3 rounded-xl font-bold text-sm transition-all ${newTontine.frequency === 'mensuelle' ? 'bg-white shadow-sm text-indigo-600' : 'text-stone-400'}`}
+                    >
+                      Mensuel
+                    </button>
+                  </div>
+                </div>
+
+                <button 
+                  onClick={handleCreateTontine}
+                  disabled={isLoading || !newTontine.name || !newTontine.contributionAmount}
+                  className="w-full py-5 bg-stone-900 text-white rounded-3xl font-bold shadow-xl active:scale-95 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+                >
+                  {isLoading ? <RefreshCcw size={20} className="animate-spin" /> : "Lancer le Cercle"}
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
       {/* Main Content Area */}
       <main className="flex-1 overflow-y-auto px-6 pb-24 relative">
         <AnimatePresence mode="wait">
@@ -774,7 +911,10 @@ export default function App() {
             >
               <div className="flex justify-between items-center mb-2">
                  <h2 className="font-serif font-bold text-2xl">Tontines Numériques</h2>
-                 <button className="w-10 h-10 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center">
+                 <button 
+                    onClick={() => setIsTontineModalOpen(true)}
+                    className="w-10 h-10 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center"
+                  >
                     <PlusCircle size={24} />
                  </button>
               </div>
@@ -787,11 +927,13 @@ export default function App() {
                 <div className="flex gap-4">
                   <div className="flex-1 bg-white/20 p-4 rounded-3xl">
                     <p className="text-[10px] uppercase font-bold opacity-60 mb-1">Total Cotisé</p>
-                    <p className="text-xl font-bold">45.000 <span className="text-xs">FCFA</span></p>
+                    <p className="text-xl font-bold">
+                      {tontines.reduce((acc, t) => acc + t.contributionAmount, 0).toLocaleString()} <span className="text-xs">FCFA</span>
+                    </p>
                   </div>
                   <div className="flex-1 bg-white/20 p-4 rounded-3xl">
                     <p className="text-[10px] uppercase font-bold opacity-60 mb-1">Cercles</p>
-                    <p className="text-xl font-bold">2 Actifs</p>
+                    <p className="text-xl font-bold">{tontines.length} Actifs</p>
                   </div>
                 </div>
               </div>
@@ -799,24 +941,29 @@ export default function App() {
               <div className="space-y-4">
                 <h4 className="font-serif font-bold text-lg">Vos Groupes Actifs</h4>
                 
-                {[
-                  { name: 'Marché Dantokpa A', amount: 5000, freq: 'Hebdo', next: '25 Avr', members: 12 },
-                  { name: 'Cercle Familial', amount: 20000, freq: 'Mensuel', next: '01 Mai', members: 5 }
-                ].map((t, i) => (
-                  <div key={i} className="bg-white p-5 rounded-3xl border border-stone-100 flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-stone-50 flex items-center justify-center text-stone-400">
-                      <Users size={20} />
-                    </div>
-                    <div className="flex-1">
-                      <h5 className="font-bold text-stone-900 text-sm">{t.name}</h5>
-                      <p className="text-[10px] text-stone-400 font-bold uppercase">{t.freq} • {t.members} membres</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-stone-900 text-sm">{t.amount.toLocaleString()} <span className="text-[10px]">CFA</span></p>
-                      <p className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full inline-block mt-1">{t.next}</p>
-                    </div>
+                {tontines.length === 0 ? (
+                  <div className="py-12 text-center bg-white rounded-3xl border border-stone-100 border-dashed">
+                    <p className="text-stone-400 text-sm">Vous n'avez pas encore de cercle d'épargne.</p>
                   </div>
-                ))}
+                ) : (
+                  tontines.map((t) => (
+                    <div key={t.id} className="bg-white p-5 rounded-3xl border border-stone-100 flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-2xl bg-stone-50 flex items-center justify-center text-stone-400">
+                        <Users size={20} />
+                      </div>
+                      <div className="flex-1">
+                        <h5 className="font-bold text-stone-900 text-sm">{t.name}</h5>
+                        <p className="text-[10px] text-stone-400 font-bold uppercase">{t.frequency === 'hebdomadaire' ? 'Hebdo' : 'Mensuel'} • {t.membersCount} membres</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold text-stone-900 text-sm">{t.contributionAmount.toLocaleString()} <span className="text-[10px]">CFA</span></p>
+                        <p className="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full inline-block mt-1">
+                          {new Date(t.nextPaymentDate).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </motion.div>
           )}

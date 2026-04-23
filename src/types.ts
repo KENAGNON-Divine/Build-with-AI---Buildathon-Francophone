@@ -5,6 +5,7 @@
 
 export interface Tontine {
   id: string;
+  userId: string;
   name: string;
   contributionAmount: number;
   frequency: 'hebdomadaire' | 'mensuelle';

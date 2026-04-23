@@ -42,6 +42,17 @@ service cloud.firestore {
         && data.deadline is string;
     }
 
+    function isValidTontine(data) {
+      return data.keys().hasAll(['userId', 'name', 'contributionAmount', 'frequency', 'membersCount', 'status', 'nextPaymentDate'])
+        && data.userId == request.auth.uid
+        && data.name is string && data.name.size() <= 100
+        && data.contributionAmount is number && data.contributionAmount > 0
+        && data.frequency in ['hebdomadaire', 'mensuelle']
+        && data.membersCount is number && data.membersCount >= 2
+        && data.status in ['active', 'terminee']
+        && data.nextPaymentDate is string;
+    }
+
     // Rules for Users
     match /users/{userId} {
       allow get: if isOwner(userId);
@@ -66,6 +77,16 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidGoal(incoming());
       allow update: if isSignedIn() && isOwner(existing().userId) && isValidGoal(incoming())
         && incoming().userId == existing().userId; 
+      allow delete: if isSignedIn() && isOwner(existing().userId);
+    }
+
+    // Rules for Tontines
+    match /tontines/{tontineId} {
+      allow get: if isSignedIn() && isOwner(existing().userId);
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidTontine(incoming());
+      allow update: if isSignedIn() && isOwner(existing().userId) && isValidTontine(incoming())
+        && incoming().userId == existing().userId;
       allow delete: if isSignedIn() && isOwner(existing().userId);
     }
   }

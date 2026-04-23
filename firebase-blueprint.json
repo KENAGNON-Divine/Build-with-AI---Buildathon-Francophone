@@ -6,11 +6,15 @@
       "type": "object",
       "properties": {
         "businessName": { "type": "string" },
+        "businessCategory": { "type": "string" },
+        "businessLocation": { "type": "string" },
+        "businessDescription": { "type": "string" },
         "trustScore": { "type": "number" },
         "trustLevel": { "type": "string", "enum": ["bas", "moyen", "bon", "excellent"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "photoURL": { "type": "string" },
-        "displayName": { "type": "string" }
+        "displayName": { "type": "string" },
+        "hasCompletedOnboarding": { "type": "boolean" }
       },
       "required": ["trustScore", "trustLevel", "createdAt"]
     },
@@ -40,6 +44,21 @@
         "deadline": { "type": "string", "format": "date" }
       },
       "required": ["userId", "title", "targetAmount", "currentAmount", "deadline"]
+    },
+    "tontine": {
+      "title": "Tontine Numérique",
+      "description": "Cercle d'épargne groupée.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "contributionAmount": { "type": "number" },
+        "frequency": { "type": "string", "enum": ["hebdomadaire", "mensuelle"] },
+        "membersCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "terminee"] },
+        "nextPaymentDate": { "type": "string", "format": "date" }
+      },
+      "required": ["userId", "name", "contributionAmount", "frequency", "membersCount", "status", "nextPaymentDate"]
     }
   },
   "firestore": {
@@ -54,6 +73,10 @@
     "/savingsGoals/{goalId}": {
       "schema": "savingsGoal",
       "description": "Objectifs financiers personnels."
+    },
+    "/tontines/{tontineId}": {
+      "schema": "tontine",
+      "description": "Cercles d'épargne groupée."
     }
   }
 }
